@@ -106,9 +106,64 @@ function saveEntry(e){e.preventDefault();if(!pendingFood)return;const servings=M
 function deleteEntry(){if(!editingEntryId)return;state.diary=state.diary.filter(x=>x.entryId!==editingEntryId);$('#entry-dialog').close();editingEntryId=null;toast('Food removed');render()}
 
 function addManual(e){e.preventDefault();const f=new FormData(e.target),food={id:id(),name:f.get('name').trim(),brand:f.get('brand').trim(),serving:f.get('serving').trim(),calories:n(f.get('calories')),protein:n(f.get('protein')),carbs:n(f.get('carbs')),fat:n(f.get('fat'))};e.target.reset();e.target.elements.serving.value='1 serving';$('#food-dialog').close();openEntry(food,false)}
-async function openScanner(){if(!window.Html5Qrcode){toast('Scanner is loading—try again');return}$('#add-dialog').close();$('#scanner-dialog').showModal();$('#scan-status').textContent='Center the barcode inside the box';scanning=true;scanner=new Html5Qrcode('reader');try{await scanner.start({facingMode:'environment'},{fps:10,qrbox:{width:280,height:160},aspectRatio:1.2},code=>foundBarcode(code),()=>{})}catch{scanning=false;$('#scan-status').textContent='Camera unavailable. Check Safari camera permission.'}}
-async function foundBarcode(code){if(!scanning)return;scanning=false;$('#scan-status').textContent='Finding food…';await stopScanner();try{const res=await fetch(`https://world.openfoodfacts.org/api/v2/product/${encodeURIComponent(code)}.json`);if(!res.ok)throw new Error();const body=await res.json();if(body.status!==1||!body.product)throw new Error();$('#scanner-dialog').close();openEntry(normalizeProduct({...body.product,code}),false)}catch{$('#scanner-dialog').close();$('#food-dialog').showModal();toast('Food not found—enter the label')}}
-async function stopScanner(){if(scanner){try{if(scanner.isScanning)await scanner.stop();await scanner.clear()}catch{}scanner=null}scanning=false}
+let scanSession=0;
+function barcodeCandidates(value){
+ const code=String(value).replace(/\s/g,'');
+ if(!/^(?:\d{8}|\d{12,14})$/.test(code))return [];
+ return [...new Set([code,...(code.length===13&&code.startsWith('0')?[code.slice(1)]:code.length===12?['0'+code]:[])])];
+}
+async function openScanner(){
+ const dialog=$('#scanner-dialog'),status=$('#scan-status');
+ $('#add-dialog').close();dialog.showModal();
+ const session=++scanSession;
+ status.textContent='Starting camera…';
+ if(!$('#barcode-digits')){
+  const form=document.createElement('form');form.style.cssText='display:flex;gap:.5rem;padding:1rem;flex-wrap:wrap';
+  const input=document.createElement('input');input.id='barcode-digits';input.type='text';input.inputMode='numeric';input.placeholder='Enter barcode digits';input.setAttribute('aria-label','Barcode digits');
+  const button=document.createElement('button');button.type='submit';button.textContent='Look up';form.append(input,button);dialog.append(form);
+  form.onsubmit=e=>{e.preventDefault();foundBarcode(input.value,true)};
+  const manual=document.createElement('button');manual.type='button';manual.className='close-btn';manual.textContent='Enter nutrition manually';dialog.append(manual);
+  manual.onclick=async()=>{await stopScanner();if(dialog.open){dialog.close();$('#food-dialog').showModal()}};
+ }
+ $('#barcode-digits').value='';
+ if(!window.Html5Qrcode){status.textContent='Camera scanner didn’t load. Enter the barcode digits below.';return;}
+ try{
+  const formats=window.Html5QrcodeSupportedFormats;
+  scanner=new Html5Qrcode('reader',formats?{formatsToSupport:[formats.UPC_A,formats.UPC_E,formats.EAN_8,formats.EAN_13,formats.CODE_128,formats.ITF]}:undefined);
+  const camera=scanner;scanning=true;
+  await camera.start({facingMode:{ideal:'environment'}},{fps:10},code=>{if(session===scanSession)foundBarcode(code)},()=>{});
+  if(session!==scanSession||!dialog.open){if(camera.isScanning)await camera.stop();camera.clear();return;}
+  status.textContent='Hold the full barcode steady in the camera frame.';
+ }catch(e){if(session===scanSession){scanning=false;status.textContent=e?.name==='NotAllowedError'?'Camera access blocked. Allow it in Safari or enter the digits below.':'Couldn’t start the camera. Enter the digits below.';}}
+}
+async function foundBarcode(value,typed=false){
+ if(!typed&&!scanning)return;
+ const codes=barcodeCandidates(value),dialog=$('#scanner-dialog'),status=$('#scan-status');
+ if(!codes.length){if(typed)status.textContent='Enter the 8 or 12–14 digits printed under the barcode.';return;}
+ const stopping=stopScanner(), session=scanSession;
+ $('#barcode-digits').value=codes[0];
+ status.textContent='Barcode read: '+codes[0]+' · Looking up food…';
+ await stopping;
+ try{
+  for(const code of codes){
+   const res=await fetch('https://world.openfoodfacts.org/api/v2/product/'+code+'.json');
+   if(res.status===404)continue;
+   if(!res.ok)throw Error('Lookup unavailable');
+   const body=await res.json();
+   if(session!==scanSession||!dialog.open)return;
+   if(body.status!==1||!body.product)continue;
+   const food=normalizeProduct({...body.product,code});
+   if(food.name==='Food'||food.calories<=0)continue;
+   dialog.close();openEntry(food,false);return;
+  }
+  if(session===scanSession&&dialog.open)status.textContent='Barcode '+codes[0]+' read, but no food with usable nutrition was found. Enter the nutrition label manually.';
+ }catch{if(session===scanSession&&dialog.open)status.textContent='Barcode '+codes[0]+' read, but the food database isn’t responding. Try Look up again or enter nutrition manually.';}
+}
+async function stopScanner(){
+ scanSession++;scanning=false;
+ const camera=scanner;scanner=null;
+ if(camera){try{if(camera.isScanning)await camera.stop();camera.clear()}catch{}}
+}
 
 function renderSaved(){$('#saved-list').innerHTML=state.saved.length?state.saved.map(s=>`<article class="saved-card"><div class="saved-head"><h2>${esc(s.name)}</h2><span>${Math.round(sum(s.foods).calories)} cal</span></div><p>${s.kind} · ${s.foods.length} foods</p><button class="add-btn" data-saved="${s.id}">＋ Add all to ${selectedMeal}</button></article>`).join(''):'<p class="empty">Saved meals and recipes will appear here.</p>';$$('[data-saved]').forEach(b=>b.onclick=()=>{const s=state.saved.find(x=>x.id===b.dataset.saved);if(!s)return;s.foods.forEach(f=>state.diary.push({...f,entryId:id(),meal:selectedMeal,date:selectedDate,servings:f.servings||1}));toast(`${s.name} added`);render()})}
 function saveSelection(){const name=$('#saved-name').value.trim(),source=$('#saved-source').value,entries=state.diary.filter(x=>x.date===selectedDate&&(source==='all'||x.meal===source)),foods=entries.map(({entryId,meal,date,...f})=>f),kind=source==='all'?'recipe':'meal';if(!name||!foods.length)return toast('Add a name and log food in that selection first');state.saved.unshift({id:id(),name,kind,foods});$('#saved-name').value='';toast(`${kind==='meal'?'Meal':'Recipe'} saved`);render()}
