@@ -122,18 +122,34 @@ async function openScanner(){
   const input=document.createElement('input');input.id='barcode-digits';input.type='text';input.inputMode='numeric';input.placeholder='Enter barcode digits';input.setAttribute('aria-label','Barcode digits');
   const button=document.createElement('button');button.type='submit';button.textContent='Look up';form.append(input,button);dialog.insertBefore(form,$('#reader'));
   form.onsubmit=e=>{e.preventDefault();foundBarcode(input.value,true)};
+  const photo=document.createElement('input');photo.type='file';photo.accept='image/*';photo.setAttribute('capture','environment');photo.hidden=true;
+  const photoButton=document.createElement('button');photoButton.type='button';photoButton.textContent='Scan a photo';form.append(photoButton,photo);
+  photoButton.onclick=()=>photo.click();
+  photo.onchange=async()=>{
+   const file=photo.files?.[0];photo.value='';if(!file)return;
+   const stopping=stopScanner(),token=scanSession;await stopping;
+   if(token!==scanSession||!dialog.open)return;
+   status.textContent='Reading barcode from photo…';
+   try{
+    if(!window.Html5Qrcode)throw Error();
+    const decoder=new Html5Qrcode('reader');
+    const value=await decoder.scanFile(file,false);
+    if(token!==scanSession||!dialog.open)return;
+    if(!barcodeCandidates(value).length)throw Error();
+    foundBarcode(value,true);
+   }catch{if(token===scanSession&&dialog.open)status.textContent='Couldn’t read that photo. Try a sharper photo of the full barcode or enter its digits.';}
+  };
   const manual=document.createElement('button');manual.type='button';manual.className='close-btn';manual.textContent='Enter nutrition manually';dialog.insertBefore(manual,$('#reader'));
   manual.onclick=async()=>{await stopScanner();if(dialog.open){dialog.close();$('#food-dialog').showModal()}};
  }
  $('#barcode-digits').value='';
  if(!window.Html5Qrcode){status.textContent='Camera scanner didn’t load. Enter the barcode digits below.';return;}
  try{
-  const formats=window.Html5QrcodeSupportedFormats;
-  scanner=new Html5Qrcode('reader',formats?{formatsToSupport:[formats.UPC_A,formats.UPC_E,formats.EAN_8,formats.EAN_13,formats.CODE_128,formats.ITF]}:undefined);
+  scanner=new Html5Qrcode('reader');
   const camera=scanner;scanning=true;
-  await camera.start({facingMode:'environment'},{fps:10},code=>{if(session===scanSession)foundBarcode(code)},()=>{});
+  await camera.start({facingMode:'environment'},{fps:10,qrbox:{width:280,height:160},aspectRatio:1.2},code=>{if(session===scanSession)foundBarcode(code)},()=>{});
   if(session!==scanSession||!dialog.open){if(camera.isScanning)await camera.stop();camera.clear();return;}
-  status.textContent='Hold the full barcode steady in the camera frame.';
+  status.textContent='Hold the full barcode steady inside the box.';
  }catch(e){if(session===scanSession){scanning=false;status.textContent=e?.name==='NotAllowedError'?'Camera access blocked. Allow it in Safari or enter the digits below.':'Couldn’t start the camera. Enter the digits below.';}}
 }
 async function foundBarcode(value,typed=false){
