@@ -53,7 +53,7 @@ const commonFoods=[
 const foodWords=value=>String(value||'').toLowerCase().match(/[a-z0-9]+/g)||[];
 function suggestFoods(q, foods){
  const terms=foodWords(q), seen=new Set();
- if(q.trim().length<2||!terms.length)return [];
+ if(!terms.length)return [];
  return foods.filter(f=>{
   const words=foodWords([f.name,f.serving,f.brand].join(' '));
   const key=[f.name,f.serving,f.brand||''].join('|').toLowerCase();
