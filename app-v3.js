@@ -131,7 +131,7 @@ async function openScanner(){
   const formats=window.Html5QrcodeSupportedFormats;
   scanner=new Html5Qrcode('reader',formats?{formatsToSupport:[formats.UPC_A,formats.UPC_E,formats.EAN_8,formats.EAN_13,formats.CODE_128,formats.ITF]}:undefined);
   const camera=scanner;scanning=true;
-  await camera.start({facingMode:{ideal:'environment'}},{fps:10},code=>{if(session===scanSession)foundBarcode(code)},()=>{});
+  await camera.start({facingMode:'environment'},{fps:10},code=>{if(session===scanSession)foundBarcode(code)},()=>{});
   if(session!==scanSession||!dialog.open){if(camera.isScanning)await camera.stop();camera.clear();return;}
   status.textContent='Hold the full barcode steady in the camera frame.';
  }catch(e){if(session===scanSession){scanning=false;status.textContent=e?.name==='NotAllowedError'?'Camera access blocked. Allow it in Safari or enter the digits below.':'Couldn’t start the camera. Enter the digits below.';}}
