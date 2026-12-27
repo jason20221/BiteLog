@@ -120,9 +120,9 @@ async function openScanner(){
  if(!$('#barcode-digits')){
   const form=document.createElement('form');form.style.cssText='display:flex;gap:.5rem;padding:1rem;flex-wrap:wrap';
   const input=document.createElement('input');input.id='barcode-digits';input.type='text';input.inputMode='numeric';input.placeholder='Enter barcode digits';input.setAttribute('aria-label','Barcode digits');
-  const button=document.createElement('button');button.type='submit';button.textContent='Look up';form.append(input,button);dialog.append(form);
+  const button=document.createElement('button');button.type='submit';button.textContent='Look up';form.append(input,button);dialog.insertBefore(form,$('#reader'));
   form.onsubmit=e=>{e.preventDefault();foundBarcode(input.value,true)};
-  const manual=document.createElement('button');manual.type='button';manual.className='close-btn';manual.textContent='Enter nutrition manually';dialog.append(manual);
+  const manual=document.createElement('button');manual.type='button';manual.className='close-btn';manual.textContent='Enter nutrition manually';dialog.insertBefore(manual,$('#reader'));
   manual.onclick=async()=>{await stopScanner();if(dialog.open){dialog.close();$('#food-dialog').showModal()}};
  }
  $('#barcode-digits').value='';
@@ -189,5 +189,5 @@ $('#food-search').addEventListener('input',showFoodSuggestions);$('#search-butto
 $('#gas-station-open').onclick=openGasStation;$('#gas-station-filter').onchange=renderGasStation;$('#gas-manual-open').onclick=()=>{$('#gas-station-dialog').close();$('#food-dialog').showModal()};$('#scan-open').onclick=openScanner;$('#manual-open').onclick=()=>{$('#add-dialog').close();$('#food-dialog').showModal()};$('#food-form').onsubmit=addManual;$('#entry-servings').oninput=updateEntryPreview;$('#entry-form').onsubmit=saveEntry;$('#delete-entry').onclick=deleteEntry;
 $('#save-foods').onclick=saveSelection;$('#save-weight').onclick=()=>{const weight=n($('#weight-input').value);if(weight<70||weight>700)return toast('Enter a valid weight');state.weights=state.weights.filter(x=>x.date!==today());state.weights.push({id:id(),date:today(),weight});state.profile.weight=weight;$('#weight-input').value='';toast('Weight saved');render()};
 $('#cancel-remove').onclick=()=>$('#confirm-dialog').close();$('#confirm-remove').onclick=()=>{state.diary=state.diary.filter(x=>x.entryId!==removeId);$('#confirm-dialog').close();toast('Food removed');render()};$('#export-data').onclick=exportData;$('#import-data').onchange=e=>importData(e.target.files[0]);$('#delete-all-data').onclick=()=>{if(confirm('Delete your profile, diary, saved foods, weights, and goals from this device? This cannot be undone unless you downloaded a backup.')){localStorage.removeItem('bitelog-v1');location.reload()}};
-if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));
+if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).catch(()=>{}));
 if(migratedGoalRate&&state.profile.calculated)calculate(state.profile);render();if(!state.account.created)setTimeout(openAccount,250);
