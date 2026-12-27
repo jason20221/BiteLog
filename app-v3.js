@@ -61,19 +61,42 @@ function suggestFoods(q, foods){
   seen.add(key);return true;
  }).slice(0,8);
 }
-let searchRevision=0;
+let searchRevision=0, foodLookupTimer;
 function showFoodSuggestions(){
  searchRevision++;
  const q=$('#food-search').value.trim();
  const foods=suggestFoods(q,[...commonFoods,...state.favorites,...state.recent,...gasStationFoods]);
  $('#search-status').textContent=q.length<2?'':foods.length?'Suggestions · pick a serving':'No quick matches. Tap Search for more foods.';
  renderSearchResults(foods);
+ clearTimeout(foodLookupTimer);
+ if(q.length>=2){const revision=searchRevision;foodLookupTimer=setTimeout(()=>{if(revision===searchRevision&&$('#add-dialog').open)searchFoods(true,foods)},700);}
 }
 function renderSearchResults(foods){
  $('#search-results').innerHTML=foods.map((f,i)=>foodRow(f,'',`<button type="button" class="result-add" data-result="${i}">Add</button>`)).join('');
  $('[data-result]').forEach(b=>b.onclick=()=>openEntry(foods[n(b.dataset.result)],false));
 }
-async function searchFoods(){const q=$('#food-search').value.trim();if(q.length<2)return toast('Type at least 2 letters');const revision=++searchRevision;$('#search-button').disabled=true;$('#search-status').textContent='Searching…';try{const url=`https://world.openfoodfacts.org/cgi/search.pl?search_terms=${encodeURIComponent(q)}&search_simple=1&action=process&json=1&page_size=15`;const res=await fetch(url);if(!res.ok)throw new Error(`HTTP ${res.status}`);const body=await res.json(),foods=(body.products||[]).map(normalizeProduct).filter(f=>f.name!=='Food'&&f.calories>0);if(revision!==searchRevision)return;$('#search-status').textContent=foods.length?`${foods.length} community database results`:'No foods found';if(foods.length)renderSearchResults(foods)}catch{if(revision===searchRevision)$('#search-status').textContent='Search unavailable or rate-limited. Try scanning or manual entry.'}finally{$('#search-button').disabled=false}}
+async function searchFoods(auto=false,local=[]){
+ clearTimeout(foodLookupTimer);
+ const q=$('#food-search').value.trim();
+ if(q.length<2){if(!auto)toast('Type at least 2 letters');return;}
+ const revision=++searchRevision;
+ const active=()=>revision===searchRevision&&$('#add-dialog').open;
+ if(!local.length)$('#search-status').textContent='Looking up foods…';
+ try{
+  const url='https://world.openfoodfacts.org/cgi/search.pl?search_terms='+encodeURIComponent(q)+'&search_simple=1&action=process&json=1&page_size=15';
+  const res=await fetch(url);if(!res.ok)throw Error('Lookup unavailable');
+  const body=await res.json();
+  if(!active())return;
+  const seen=new Set();
+  const foods=[...local,...(body.products||[]).map(normalizeProduct).filter(f=>f.name!=='Food'&&f.calories>0)].filter(f=>{
+   const key=[f.name,f.brand||'',f.serving||''].join('|').toLowerCase();
+   if(seen.has(key))return false;
+   seen.add(key);return true;
+  }).slice(0,15);
+  renderSearchResults(foods);
+  $('#search-status').textContent=foods.length?'Suggestions · pick a serving':'No matches yet. Try another letter or add it manually.';
+ }catch{if(active()&&!local.length)$('#search-status').textContent='Food lookup unavailable. Try again or add it manually.';}
+}
 function renderFoodList(){const foods=currentFoodTab==='favorites'?state.favorites:state.recent;$('#recent-list').innerHTML=foods.length?foods.map(f=>foodRow(f,`data-quick="${f.id}"`,`<button class="star-btn" data-star="${f.id}" aria-label="Favorite">${isFavorite(f)?'★':'☆'}</button>`)).join(''):`<p class="empty">No ${currentFoodTab} foods yet.</p>`;$$('[data-quick]').forEach(r=>r.onclick=e=>{if(e.target.closest('[data-star]'))return;const list=currentFoodTab==='favorites'?state.favorites:state.recent,food=list.find(x=>x.id===r.dataset.quick);if(food)openEntry(food,false)});$$('[data-star]').forEach(b=>b.onclick=e=>{e.stopPropagation();toggleFavorite((currentFoodTab==='favorites'?state.favorites:state.recent).find(x=>x.id===b.dataset.star))})}
 function toggleFavorite(food){if(!food)return;if(isFavorite(food)){state.favorites=state.favorites.filter(x=>x.id!==food.id);toast('Removed from favorites')}else{state.favorites.unshift({...food});toast('Saved as favorite')}renderFoodList();save()}
 
@@ -107,7 +130,7 @@ async function importData(file){if(!file)return;try{const parsed=JSON.parse(awai
 $$('.nav-btn').forEach(btn=>btn.onclick=()=>showView(btn.dataset.view));$$('[data-close]').forEach(b=>b.onclick=async()=>{if(b.dataset.close==='scanner-dialog')await stopScanner();$('#'+b.dataset.close).close()});
 $('#prev-day').onclick=()=>{selectedDate=shiftDate(selectedDate,-1);render()};$('#next-day').onclick=()=>{const tomorrow=shiftDate(today(),1);if(selectedDate<tomorrow)selectedDate=shiftDate(selectedDate,1);render()};$('#water-plus').onclick=()=>{state.water[selectedDate]=(state.water[selectedDate]||0)+1;render()};$('#water-minus').onclick=()=>{state.water[selectedDate]=Math.max(0,(state.water[selectedDate]||0)-1);render()};
 $('#target-prompt').onclick=()=>showView('goals');$('#calculate-targets').onclick=calculateTargets;$('#edit-account').onclick=openAccount;$('#account-cancel').onclick=()=>$('#account-dialog').close();$('#account-form').onsubmit=saveAccount;
-$('#food-search').addEventListener('input',showFoodSuggestions);$('#search-button').onclick=searchFoods;$('#food-search').onkeydown=e=>{if(e.key==='Enter')searchFoods()};$$('[data-food-tab]').forEach(b=>b.onclick=()=>{currentFoodTab=b.dataset.foodTab;$$('[data-food-tab]').forEach(x=>x.classList.toggle('active',x===b));renderFoodList()});
+$('#food-search').addEventListener('input',showFoodSuggestions);$('#search-button').onclick=()=>searchFoods();$('#food-search').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();searchFoods()}};$$('[data-food-tab]').forEach(b=>b.onclick=()=>{currentFoodTab=b.dataset.foodTab;$$('[data-food-tab]').forEach(x=>x.classList.toggle('active',x===b));renderFoodList()});
 $('#gas-station-open').onclick=openGasStation;$('#gas-station-filter').onchange=renderGasStation;$('#gas-manual-open').onclick=()=>{$('#gas-station-dialog').close();$('#food-dialog').showModal()};$('#scan-open').onclick=openScanner;$('#manual-open').onclick=()=>{$('#add-dialog').close();$('#food-dialog').showModal()};$('#food-form').onsubmit=addManual;$('#entry-servings').oninput=updateEntryPreview;$('#entry-form').onsubmit=saveEntry;$('#delete-entry').onclick=deleteEntry;
 $('#save-foods').onclick=saveSelection;$('#save-weight').onclick=()=>{const weight=n($('#weight-input').value);if(weight<70||weight>700)return toast('Enter a valid weight');state.weights=state.weights.filter(x=>x.date!==today());state.weights.push({id:id(),date:today(),weight});state.profile.weight=weight;$('#weight-input').value='';toast('Weight saved');render()};
 $('#cancel-remove').onclick=()=>$('#confirm-dialog').close();$('#confirm-remove').onclick=()=>{state.diary=state.diary.filter(x=>x.entryId!==removeId);$('#confirm-dialog').close();toast('Food removed');render()};$('#export-data').onclick=exportData;$('#import-data').onchange=e=>importData(e.target.files[0]);$('#delete-all-data').onclick=()=>{if(confirm('Delete your profile, diary, saved foods, weights, and goals from this device? This cannot be undone unless you downloaded a backup.')){localStorage.removeItem('bitelog-v1');location.reload()}};
