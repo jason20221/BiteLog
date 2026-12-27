@@ -145,31 +145,31 @@ async function openScanner(){
  $('#barcode-digits').value='';
  if(!window.Html5Qrcode){status.textContent='Camera scanner didn’t load. Enter the barcode digits below.';return;}
  try{
-  scanner=new Html5Qrcode('reader');
+  scanner=new Html5Qrcode('reader',{useBarCodeDetectorIfSupported:false});
   const camera=scanner;scanning=true;
-  await camera.start({facingMode:'environment'},{fps:10,qrbox:{width:280,height:160},aspectRatio:1.2},code=>{if(session===scanSession)foundBarcode(code)},()=>{});
-  if(session!==scanSession||!dialog.open){if(camera.isScanning)await camera.stop();camera.clear();return;}
-  status.textContent='Hold the full barcode steady inside the box.';
- }catch(e){if(session===scanSession){scanning=false;status.textContent=e?.name==='NotAllowedError'?'Camera access blocked. Allow it in Safari or enter the digits below.':'Couldn’t start the camera. Enter the digits below.';}}
+  await camera.start({facingMode:'environment'},{fps:8},code=>{if(session===scanSession)foundBarcode(code)},()=>{});
+  if(session!==scanSession||!dialog.open){if(camera.isScanning)await camera.stop().catch(()=>{});if(!scanner||scanner===camera)camera.clear();return;}
+  status.textContent='Hold the entire barcode in view, including both white edges.';
+ }catch(e){if(session===scanSession){const detail=String(e?.message||e);console.warn('BiteLog camera:',detail);scanning=false;status.textContent=/NotAllowed|Permission denied/i.test(detail)?'Camera access blocked. Allow camera access in Safari’s website settings, then reopen the scanner.':'Camera couldn’t start ('+detail.slice(0,160)+'). Try Scan a photo or enter the digits above.';}}
 }
 async function foundBarcode(value,typed=false){
  if(!typed&&!scanning)return;
  const codes=barcodeCandidates(value),dialog=$('#scanner-dialog'),status=$('#scan-status');
  if(!codes.length){if(typed)status.textContent='Enter the 8 or 12–14 digits printed under the barcode.';return;}
- const stopping=stopScanner(), session=scanSession;
+ void stopScanner();
+ const session=scanSession;
  $('#barcode-digits').value=codes[0];
  status.textContent='Barcode read: '+codes[0]+' · Looking up food…';
- await stopping;
  try{
   for(const code of codes){
-   const res=await fetch('https://world.openfoodfacts.org/api/v2/product/'+code+'.json');
+   const res=await fetch('https://world.openfoodfacts.org/api/v2/product/'+code+'.json',{signal:AbortSignal.timeout(8000)});
    if(res.status===404)continue;
    if(!res.ok)throw Error('Lookup unavailable');
    const body=await res.json();
    if(session!==scanSession||!dialog.open)return;
    if(body.status!==1||!body.product)continue;
    const food=normalizeProduct({...body.product,code});
-   if(food.name==='Food'||food.calories<=0)continue;
+   if(food.name==='Food'||food.calories<0||!['energy-kcal_serving','energy-kcal_100g'].some(key=>body.product.nutriments?.[key]!=null))continue;
    dialog.close();openEntry(food,false);return;
   }
   if(session===scanSession&&dialog.open)status.textContent='Barcode '+codes[0]+' read, but no food with usable nutrition was found. Enter the nutrition label manually.';

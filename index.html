@@ -14,7 +14,7 @@
   <link rel="stylesheet" href="styles.css">
   <link rel="stylesheet" href="estimator.css">
   <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js" defer></script>
-  <script src="app-v3.js?v=camera-6" defer></script>
+  <script src="app-v3.js?v=scanner-7" defer></script>
   <link rel="stylesheet" href="basics.css">
   <link rel="stylesheet" href="audit.css">
 <style>
@@ -74,7 +74,7 @@
 
   <dialog id="gas-station-dialog" class="sheet"><div class="sheet-inner"><div class="sheet-head"><div><p class="kicker">QUICK ADD</p><h2>Gas station food</h2></div><button class="close-btn" data-close="gas-station-dialog">Back</button></div><label class="gas-filter">Store<select id="gas-station-filter"><option value="all">All stores</option><option value="allsups">Allsup’s</option><option value="stripes">Stripes / Laredo Taco Company</option></select></label><p class="source-note">Official items use published brand nutrition. Estimated items are clearly marked because prepared-food portions can vary by store.</p><div id="gas-station-list"></div><button id="gas-manual-open" class="plain-row"><span><b>Item not listed?</b><small>Enter the receipt or nutrition information once, then save it as a favorite</small></span><i>›</i></button></div></dialog>
 
-  <dialog id="scanner-dialog" class="full-dialog"><div class="scanner-head"><button class="close-btn light" data-close="scanner-dialog">Cancel</button><strong>Scan barcode</strong><span></span></div><div id="reader"></div><p id="scan-status">Center the barcode inside the box</p></dialog>
+  <dialog id="scanner-dialog" class="full-dialog"><div class="scanner-head"><button class="close-btn light" data-close="scanner-dialog">Cancel</button><strong>Scan barcode</strong><span></span></div><p id="scan-status" role="status">Starting camera…</p><div id="reader"></div></dialog>
 
   <dialog id="food-dialog" class="sheet"><form id="food-form" class="sheet-inner"><div class="sheet-head"><div><p class="kicker">NEW FOOD</p><h2>Nutrition label</h2></div><button type="button" class="close-btn" data-close="food-dialog">Cancel</button></div><label>Food name<input name="name" required placeholder="Chicken breast"></label><label>Brand <small>(optional)</small><input name="brand" placeholder="Brand"></label><label>Serving size<input name="serving" value="1 serving" required></label><h3>Per serving</h3><div class="form-grid"><label>Calories<input name="calories" type="number" inputmode="decimal" required placeholder="0"></label><label>Protein (g)<input name="protein" type="number" inputmode="decimal" placeholder="0"></label><label>Carbs (g)<input name="carbs" type="number" inputmode="decimal" placeholder="0"></label><label>Fat (g)<input name="fat" type="number" inputmode="decimal" placeholder="0"></label></div><button class="main-btn" type="submit">Add food</button></form></dialog>
 
